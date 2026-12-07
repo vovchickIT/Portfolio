@@ -294,12 +294,12 @@
     <p>Открыт к заказам и сотрудничеству. Оставьте заявку — отвечу в течение дня.</p>
     <form id="pfForm" style="margin-top:26px;">
       <input type="text" id="pf-name" placeholder="Ваше имя" required>
-      <input type="text" id="pf-contact-field" placeholder="Телефон или Telegram" inputmode="tel" required>
+      <input type="text" id="pf-contact-field" placeholder="Телефон или Telegram" required>
       <textarea id="pf-msg" rows="4" placeholder="Опишите задачу" required></textarea>
       <button type="submit" class="btn">Отправить заявку</button>
     </form>
     <div class="form-ok" id="pf-ok">Спасибо! Заявка отправлена — свяжусь с вами в ближайшее время.</div>
-    <div class="form-note">Или напишите напрямую: <a href="https:/t.me/xxxxx15812">Telegram</a> · <a href="https://vk.ru/only52hertz">VK</a></div>
+    <div class="form-note">Или напишите напрямую: <a href="https://t.me/xxxxx15812">Telegram</a> · <a href="https://vk.ru/only52hertz">VK</a></div>
   </section>
 
   <footer class="wrap">© 2026 Владимир Кривобоков . Все права защищены.</footer>
@@ -537,69 +537,7 @@
     try{ localStorage.setItem('theme', isLight ? 'light' : 'dark'); }catch(err){}
   });
 
-  /* ===== Формы: отправка на почту (Formspree) + дубль в Telegram ===== */
-  function wireForm(formId, okId){
-    var form = document.getElementById(formId);
-    if(!form) return;
-    form.addEventListener('submit', function(e){
-      e.preventDefault();
-      var okEl = document.getElementById(okId);
-      var data = new FormData(form);
-      var done = false;
 
-      function showOk(){
-        if(done) return;
-        done = true;
-        okEl.style.display = 'block';
-        try { okEl.scrollIntoView({ behavior:'smooth', block:'center' }); } catch(err) {}
-        setTimeout(function(){ form.reset(); }, 100);
-      }
-
-      // Резерв: тихая отправка через скрытый фрейм — страница не перезагружается
-      function fallback(){
-        var frame = document.createElement('iframe');
-        frame.name = 'fs-fb-' + Date.now();
-        frame.style.cssText = 'position:absolute;width:1px;height:1px;left:-9999px;border:0;visibility:hidden;';
-        document.body.appendChild(frame);
-        var tmp = document.createElement('form');
-        tmp.action = FORMSPREE;
-        tmp.method = 'POST';
-        tmp.target = frame.name;
-        data.forEach(function(v, k){
-          if (k === '_replyto' || k === 'email' || k === 'tel' || k === 'phone' ||
-              k === 'name' || k === 'message' || k === 'service' || k === 'time') {
-            var inp = document.createElement('input');
-            inp.type = 'hidden';
-            inp.name = k;
-            inp.value = String(v);
-            tmp.appendChild(inp);
-          }
-        });
-        document.body.appendChild(tmp);
-        tmp.submit();
-        setTimeout(function(){ showOk(); frame.remove(); tmp.remove(); }, 2500);
-      }
-
-      // Основной путь: обычный запрос к Formspree (не блокируется сетями)
-      var ctrl = ('AbortController' in window) ? new AbortController() : null;
-      var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 10000) : null;
-      fetch(FORMSPREE, {
-        method: 'POST',
-        body: data,
-        headers: { 'Accept': 'application/json' },
-        signal: ctrl ? ctrl.signal : undefined
-      }).then(function(r){
-        if(timer) clearTimeout(timer);
-        if(r.ok) showOk(); else fallback();
-      }).catch(function(){
-        if(timer) clearTimeout(timer);
-        fallback();
-      });
-    });
-  }
-  wireForm('pfForm','pf-ok');
-  wireForm('cForm','c-ok');
-  wireForm('msForm','ms-ok');
 
   /* ===== Калькулятор ===== */
   var current = '0', stored = null, op = null, fresh = true;
@@ -670,15 +608,18 @@
 
   show();
 })();
-// === Отправка заявок в Telegram ===
-const FORMSPREE = 'https://formspree.io/f/xljneqzk';
+// === Отправка заявок: почта (Formspree) + дубль в Telegram ===
+const FORMSPREE_URL = 'https://formspree.io/f/xljneqzk';
 const BOT_TOKEN = '9100902828:AAEK2kvzDS16DHKt9BOHDAv6JHye-tQJ0HU';
 const CHAT_ID = '969477158';
+const FORM_OK = { pfForm: 'pf-ok', cForm: 'c-ok', msForm: 'ms-ok' };
 
 document.addEventListener('submit', function (e) {
+  e.preventDefault(); // не даём браузеру перезагрузить страницу — всё делает код
   const form = e.target;
   const page = form.closest('.page');
-  let lines = ['\u{1F514} Новая заявка с сайта', ''];
+  const lines = ['\u{1F514} Новая заявка с сайта', ''];
+  const data = {};
 
   form.querySelectorAll('input, textarea, select').forEach(function (el) {
     if (el.type === 'submit' || el.type === 'button') return;
@@ -692,33 +633,75 @@ document.addEventListener('submit', function (e) {
     if (!value || !value.trim()) return;
     const label = el.placeholder || el.id || el.type || 'Поле';
     lines.push(label + ': ' + value.trim());
+    data[label] = value.trim();
   });
 
-  if (page) lines.push('', 'Страница: ' + (page.id || 'главная'));
+  if (page) { lines.push('', 'Страница: ' + (page.id || 'главная')); data['Страница'] = page.id; }
+  data['_subject'] = 'Заявка с сайта ВоваIT.dev';
 
-  var url = 'https://api.telegram.org/bot' + BOT_TOKEN +
-    '/sendMessage?chat_id=' + CHAT_ID + '&text=' + encodeURIComponent(lines.join('\n'));
+  const okEl = FORM_OK[form.id] ? document.getElementById(FORM_OK[form.id]) : null;
 
-  // Отправка через скрытый фрейм — тот же механизм, что и переход по ссылке
-  // в адресной строке (именно так доходил «тест»), но без видимой вкладки.
-  // CORS на такой переход не действует.
-  var frame = document.createElement('iframe');
-  frame.style.cssText = 'position:absolute;width:1px;height:1px;left:-9999px;border:0;visibility:hidden;';
-  var delivered = false;
-  frame.onload = function(){ delivered = true; };
-  frame.src = url;
-  document.body.appendChild(frame);
+  const finish = function () {
+    if (okEl) okEl.style.display = 'block';
+    setTimeout(function () { form.reset(); }, 100);
+  };
 
-  // Тихая подстраховка: если за 5 секунд фрейм не подтвердил доставку
-  // (нестабильная сеть), посылаем резервный запрос тем же браузерным
-  // механизмом, каким доходил «тест» из адресной строки. Клиент ничего не видит.
-  setTimeout(function(){
-    if(!delivered){
-      var img = new Image();
-      img.src = url + '&r=' + Date.now();
+  const showError = function () {
+    const note = document.createElement('div');
+    note.style.cssText = 'margin-top:12px;font-size:15px;color:#ff9a9a;';
+    note.textContent = 'Не получилось отправить — попробуйте ещё раз или напишите напрямую: Telegram.';
+    form.appendChild(note);
+    setTimeout(function () { if (note.parentNode) note.remove(); }, 10000);
+  };
+
+  const tgUrl = function () {
+    return 'https://api.telegram.org/bot' + BOT_TOKEN +
+      '/sendMessage?chat_id=' + CHAT_ID + '&text=' + encodeURIComponent(lines.join('\n'));
+  };
+
+  // Тихая отправка в Telegram через скрытый фрейм (без CORS-запросов).
+  // onOk — если Telegram ответил, onBad — если за 6 секунд ответа не было.
+  const sendTelegram = function (onOk, onBad) {
+    try {
+      const frame = document.createElement('iframe');
+      frame.style.cssText = 'position:absolute;width:1px;height:1px;left:-9999px;border:0;visibility:hidden;';
+      let settled = false;
+      frame.onload = function () { if (!settled) { settled = true; if (onOk) onOk(); } };
+      frame.src = tgUrl();
+      document.body.appendChild(frame);
+      setTimeout(function () { if (!settled) { settled = true; if (onBad) onBad(); } }, 6000);
+      setTimeout(function () { frame.remove(); }, 15000);
+    } catch (err) { if (onBad) onBad(); }
+  };
+
+  // Основной канал: Formspree. Простой запрос без предварительных
+  // переговоров с сервером — проходит при любой сети, даже без VPN.
+  const fd = new FormData();
+  Object.keys(data).forEach(function (k) { fd.append(k, data[k]); });
+
+  let settled = false;
+  const abort = new AbortController();
+  const timer = setTimeout(function () { if (!settled) { settled = true; abort.abort(); } }, 12000);
+
+  fetch(FORMSPREE_URL, {
+    method: 'POST',
+    headers: { 'Accept': 'application/json' },
+    body: fd,
+    signal: abort.signal
+  }).then(function (resp) {
+    if (settled) return;
+    settled = true; clearTimeout(timer);
+    if (resp.ok) {
+      finish();
+      sendTelegram(null, null); // бонус: дубль в чат с ботом
+    } else {
+      sendTelegram(finish, showError);
     }
-  }, 5000);
-  setTimeout(function(){ frame.remove(); }, 20000);
+  }).catch(function () {
+    if (settled) return;
+    settled = true; clearTimeout(timer);
+    sendTelegram(finish, showError);
+  });
 });
 </script>
 </body>
