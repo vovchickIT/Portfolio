@@ -544,7 +544,7 @@
     form.addEventListener('submit', function(e){
       e.preventDefault();
       document.getElementById(okId).style.display = 'block';
-      form.reset();
+      setTimeout(function(){ form.reset(); }, 100);
     });
   }
   wireForm('pfForm','pf-ok');
@@ -649,6 +649,12 @@ document.addEventListener('submit', function (e) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chat_id: CHAT_ID, text: lines.join('\n') })
+  })
+  .then(function(r){
+    if(!r.ok){ return r.text().then(function(t){ throw new Error(t.slice(0, 200)); }); }
+  })
+  .catch(function(err){
+    alert('Не удалось отправить заявку. ' + err.message);
   });
 });
 </script>
