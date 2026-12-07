@@ -620,18 +620,29 @@
 
   show();
 })();
-  // === Отправка заявок в Telegram ===
+// === Отправка заявок в Telegram ===
 const BOT_TOKEN = '9100902828:AAEK2kvzDS16DHKt9BOHDAv6JHye-tQJ0HU';
 const CHAT_ID = '969477158';
 
 document.addEventListener('submit', function (e) {
   const form = e.target;
-  const data = new FormData(form);
-  let lines = ['🔔 Новая заявка с сайта', ''];
-  data.forEach(function (value, key) {
-    if (value.trim()) lines.push(key + ': ' + value);
-  });
   const page = form.closest('.page');
+  let lines = ['🔔 Новая заявка с сайта', ''];
+
+  form.querySelectorAll('input, textarea, select').forEach(function (el) {
+    if (el.type === 'submit' || el.type === 'button') return;
+    let value;
+    if (el.tagName === 'SELECT') {
+      const opt = el.options[el.selectedIndex];
+      value = opt ? opt.text : '';
+    } else {
+      value = el.value;
+    }
+    if (!value || !value.trim()) return;
+    const label = el.placeholder || el.id || el.type || 'Поле';
+    lines.push(label + ': ' + value.trim());
+  });
+
   if (page) lines.push('', 'Страница: ' + (page.id || 'главная'));
 
   fetch('https://api.telegram.org/bot' + BOT_TOKEN + '/sendMessage', {
@@ -640,8 +651,6 @@ document.addEventListener('submit', function (e) {
     body: JSON.stringify({ chat_id: CHAT_ID, text: lines.join('\n') })
   });
 });
-
 </script>
-
 </body>
 </html>
